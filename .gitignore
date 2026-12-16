@@ -1,0 +1,4 @@
+.venv/
+.lectern/
+__pycache__/
+*.db
