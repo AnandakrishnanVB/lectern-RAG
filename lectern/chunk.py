@@ -67,3 +67,9 @@ def chunk_text(
         Chunk(text=" ".join(words), position=i, word_count=len(words))
         for i, words in enumerate(groups)
     ]
+
+def extract_text(path:Path) -> str:
+    if path.suffix not in (".md",".txt",".pdf"):
+        raise ValueError(f"Unsupported file type :{path.suffix}")
+    if path.suffix in (".md",".txt"):
+        return path.read_text(encoding="utf-8")
