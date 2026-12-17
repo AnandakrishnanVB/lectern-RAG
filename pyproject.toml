@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lectern-rag"
+version = "0.1.0"
+description = "Local RAG search over your own notes and PDFs, with Claude via MCP."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "sqliteai-vector",
+    "sentence-transformers",
+    "pypdf",
+    "mcp",
+    "typer",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["lectern*"]
