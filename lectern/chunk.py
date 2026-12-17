@@ -31,3 +31,39 @@ def _split_long(paragraph: str,max_words:int) -> list[str]:
     for i in range(0,len(words),max_words):
         pieces.append(" ".join(words[i:i+max_words]))
     return pieces
+
+def chunk_text(
+        text:str,
+        max_words:int = DEFAULT_MAX_WORDS,
+        overlap_words:int = DEFAULT_OVERLAP_WORDS) -> list[Chunk]:
+    """Split text into chunks of whole paragraphs, repeating some text between chunks."""
+    if max_words <= 0:
+        raise ValueError("max_words must be greater than zero.")
+    if not 0 <= overlap_words < max_words:
+        raise ValueError("overlap_words must be atleast zero and smaller than max_words")
+
+    paragraphs = _paragraphs(text)
+    pieces = []
+    for par in paragraphs:
+        if _word_count(par) > max_words:
+            pieces.extend(_split_long(par,max_words))
+        else:
+            pieces.append(par)
+    groups = []
+    current = [] 
+    for piece in pieces:
+        piece_words = piece.split()
+        if current and len(current) + len(piece_words) > max_words:
+            groups.append(current)
+            current = current[-overlap_words:] if overlap_words else []
+            
+            if len(current) + len(piece_words) > max_words:
+                current = []
+        current = current + piece_words
+    if current:
+        groups.append(current)
+
+    return [
+        Chunk(text=" ".join(words), position=i, word_count=len(words))
+        for i, words in enumerate(groups)
+    ]

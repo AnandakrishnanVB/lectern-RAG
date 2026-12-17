@@ -1,4 +1,4 @@
-from lectern.chunk import _word_count,_paragraphs,_split_long
+from lectern.chunk import _word_count,_paragraphs,_split_long,Chunk,chunk_text
 
 def test_count():
     assert _word_count("Hello how are you") == 4
@@ -12,3 +12,8 @@ def test_split_long():
     result = _split_long(paragraph, 150)
     assert len(result) == 3
     assert all(len(p.split()) == 150 for p in result)
+def test_chunk():
+    c = Chunk("Hello world",0,2)
+    assert c.text == "Hello world"
+    assert c.position == 0
+    assert c.word_count == 2
