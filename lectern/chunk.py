@@ -16,6 +16,8 @@ class Chunk:
     position: int
     word_count: int
 
+
+
 def _word_count(text: str) -> int:
     return len(text.split())
 
@@ -68,8 +70,3 @@ def chunk_text(
         for i, words in enumerate(groups)
     ]
 
-def extract_text(path:Path) -> str:
-    if path.suffix not in (".md",".txt",".pdf"):
-        raise ValueError(f"Unsupported file type :{path.suffix}")
-    if path.suffix in (".md",".txt"):
-        return path.read_text(encoding="utf-8")
