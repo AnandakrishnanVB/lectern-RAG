@@ -1,7 +1,9 @@
 import hashlib
 import sqlite3
 from pathlib import Path
+import array
 
+from lectern.embed import embed_texts
 from lectern.chunk import chunk_text
 from lectern.extract import (
     NoTextLayerError,
@@ -51,12 +53,16 @@ def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
     )
     file_id = cur.lastrowid
 
-    for position, page_number, text, word_count in chunks:
+    texts = [text for _, _, text, _, in chunks]
+    vectors = embed_texts(texts)
+
+
+    for (position, page_number, text, word_count), vector in zip (chunks,vectors):
         conn.execute(
-            "INSERT INTO chunks (file_id, position, page, text, word_count) "
-            "VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO chunks (file_id, position, page, text, word_count,embedding)"
+            "VALUES (?, ?, ?, ?, ?, ?)",
             (file_id, position, page_number if path.suffix == ".pdf" else None,
-            text, word_count),
+            text, word_count,array.array("f",vector).tobytes())
         )
 
     conn.commit()
