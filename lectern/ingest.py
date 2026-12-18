@@ -1,0 +1,63 @@
+import hashlib
+import sqlite3
+from pathlib import Path
+
+from lectern.chunk import chunk_text
+from lectern.extract import (
+    NoTextLayerError,
+    clean_pages,
+    extract_pdf_pages,
+    extract_text,
+)
+
+
+def read_pages(path: Path) -> list[tuple[int, str]]:
+    """Return the file's text as (page_number, text) pairs, numbered from 1."""
+    if path.suffix in (".md", ".txt"):
+        return [(1, extract_text(path))]
+    if path.suffix == ".pdf":
+        return extract_pdf_pages(path)
+    raise ValueError(f"Unsupported file type: {path.suffix}")
+
+
+def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
+    """Index one file. Returns 'indexed' on success or 'failed' if it can't be read."""
+    try:
+        pages = read_pages(path)
+        if path.suffix == ".pdf":
+            pages = clean_pages(pages)
+
+        chunks = []
+        position = 0
+        for page_number, page_text in pages:
+            for chunk in chunk_text(page_text):
+                chunks.append((position, page_number, chunk.text, chunk.word_count))
+                position += 1
+    except (ValueError, NoTextLayerError) as exc:
+        content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+        conn.execute(
+            "INSERT INTO files (path, content_hash, file_type, status, error, indexed_at) "
+            "VALUES (?, ?, ?, 'failed', ?, datetime('now'))",
+            (str(path.resolve()), content_hash, path.suffix[1:], str(exc)),
+        )
+        conn.commit()
+        return "failed"
+
+    content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    cur = conn.execute(
+        "INSERT INTO files (path, content_hash, file_type, status, indexed_at) "
+        "VALUES (?, ?, ?, 'indexed', datetime('now'))",
+        (str(path.resolve()), content_hash, path.suffix[1:]),
+    )
+    file_id = cur.lastrowid
+
+    for position, page_number, text, word_count in chunks:
+        conn.execute(
+            "INSERT INTO chunks (file_id, position, page, text, word_count) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (file_id, position, page_number if path.suffix == ".pdf" else None,
+            text, word_count),
+        )
+
+    conn.commit()
+    return "indexed"
