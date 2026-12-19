@@ -1,6 +1,6 @@
 from pathlib import Path
 from lectern.db import connect
-from lectern.ingest import ingest_file,index_folder
+from lectern.ingest import ingest_file,index_folder,add_folder
 
 
 def test_ingest_md_indexes_file(tmp_path):
@@ -47,4 +47,18 @@ def test_index_folder_indexes_supported_files_only(tmp_path):
     assert counts == {"indexed": 2, "skipped": 0, "failed": 0}
     rows = conn.execute("SELECT path FROM files").fetchall()
     assert len(rows) == 2
+    conn.close()
+
+def test_add_folder_registers_once(tmp_path):
+    folder = tmp_path / "Biology Notes"
+    folder.mkdir()
+    conn = connect(tmp_path / "data")
+
+    first = add_folder(conn, folder)
+    second = add_folder(conn, folder)
+
+    assert first == "biology-notes"
+    assert second == "biology-notes"
+    rows = conn.execute("SELECT path, tag FROM folders").fetchall()
+    assert len(rows) == 1
     conn.close()

@@ -86,3 +86,16 @@ def index_folder(conn: sqlite3.Connection, folder: Path) -> dict[str, int]:
             result = ingest_file(conn,path)
             counts[result] += 1
     return counts
+
+def add_folder(conn: sqlite3.Connection, folder: Path) -> str:
+    """Register a folder for indexing and return its tag, derived from the folder name."""
+    path = str(folder.resolve())
+    tag = folder.name.lower().replace(" ","-")
+
+    row = conn.execute("SELECT tag FROM folders WHERE path = ?", (path,)).fetchone()
+    if row is not None:
+        return row["tag"]
+
+    conn.execute("INSERT INTO folders (path,tag) VALUES (?,?)",(path,tag))
+    conn.commit()
+    return tag
