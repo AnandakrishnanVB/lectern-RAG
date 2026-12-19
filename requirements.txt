@@ -21,6 +21,7 @@ joblib==1.6.0
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 kernels==0.19.3
+-e git+https://github.com/AnandakrishnanVB/lectern-RAG.git@c25a7fe347ab635044a89622f2b7d2686cbf8a68#egg=lectern_rag
 markdown-it-py==4.3.0
 MarkupSafe==3.0.4
 mcp==2.3.0

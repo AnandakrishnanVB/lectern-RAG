@@ -14,6 +14,7 @@ def test_list_documents_shows_indexed_file(tmp_path):
     ingest_file(conn, Path("test/fixtures/sample.pdf"))
 
     docs = list_documents(conn)
+    print(docs)
 
     assert len(docs) == 1
     assert docs[0]["type"] == "pdf"
