@@ -1,6 +1,7 @@
 from pathlib import Path
 from lectern.db import connect
-from lectern.ingest import ingest_file,index_folder,add_folder
+from lectern.ingest import ingest_file,index_folder,add_folder,remove_folder
+from lectern.config import status
 
 
 def test_ingest_md_indexes_file(tmp_path):
@@ -61,4 +62,25 @@ def test_add_folder_registers_once(tmp_path):
     assert second == "biology-notes"
     rows = conn.execute("SELECT path, tag FROM folders").fetchall()
     assert len(rows) == 1
+    conn.close()
+
+
+def test_remove_folder_clears_files_and_chunks(tmp_path):
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    (folder / "biology.md").write_text("Photosynthesis uses light.", encoding="utf-8")
+    conn = connect(tmp_path / "data")
+
+    add_folder(conn, folder)
+    index_folder(conn, folder)
+    assert status(conn)["files"] == 1
+
+    removed = remove_folder(conn, folder)
+
+    assert removed is True
+    s = status(conn)
+    assert s["folders"] == 0
+    assert s["files"] == 0
+    assert s["chunks"] == 0
+    assert (folder / "biology.md").exists()
     conn.close()

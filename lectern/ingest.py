@@ -104,3 +104,23 @@ def add_folder(conn: sqlite3.Connection, folder: Path) -> str:
     conn.execute("INSERT INTO folders (path,tag) VALUES (?,?)",(path,tag))
     conn.commit()
     return tag
+
+
+def remove_file(conn: sqlite3.Connection, path: Path) -> bool:
+    """Delete one file from the index, along with its chunks. Returns True if a row was removed. The file on disk is untouched."""
+    cur = conn.execute("DELETE FROM files WHERE path = ?",(str(path.resolve()),))
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def remove_folder(conn: sqlite3.Connection, folder: Path) -> bool:
+    """Delete one folder from the index, along with its files and their chunks. Returns True if a row was removed. The folder on disk is untouched."""
+    cur = conn.execute("DELETE FROM folders WHERE path = ?",(str(folder.resolve()),))
+    conn.commit()
+    return cur.rowcount > 0
+
+def reset(conn: sqlite3.Connection) -> None:
+    """Delete every folder and file from the index. Chunks follow by cascade. Original files are untouched."""
+    cur_file = conn.execute("DELETE FROM files")
+    cur_folder = conn.execute("DELETE FROM folders")
+    conn.commit()
