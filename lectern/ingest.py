@@ -22,19 +22,19 @@ def read_pages(path: Path) -> list[tuple[int, str]]:
     raise ValueError(f"Unsupported file type: {path.suffix}")
 
 
-def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
-    """Index one file. Returns 'indexed' on success or 'failed' if it can't be read."""
+def ingest_file(conn: sqlite3.Connection, path: Path, folder_id: int | None = None) -> str:
+    """Index one file, recording its folder if given. Returns 'indexed', 'skipped', or 'failed'."""
     content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     row = conn.execute(
-            "SELECT id, content_hash FROM files WHERE path = ?",
-            (str(path.resolve()),),
-            ).fetchone()
+        "SELECT id, content_hash FROM files WHERE path = ?",
+        (str(path.resolve()),),
+    ).fetchone()
     if row is not None:
-        stored_hash = row["content_hash"]
-        if content_hash == stored_hash:
+        if content_hash == row["content_hash"]:
             return "skipped"
         conn.execute("DELETE FROM files WHERE id = ?", (row["id"],))
         conn.commit()
+
     try:
         pages = read_pages(path)
         if path.suffix == ".pdf":
@@ -47,45 +47,50 @@ def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
                 chunks.append((position, page_number, chunk.text, chunk.word_count))
                 position += 1
     except (ValueError, NoTextLayerError) as exc:
-        content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
         conn.execute(
-            "INSERT INTO files (path, content_hash, file_type, status, error, indexed_at) "
-            "VALUES (?, ?, ?, 'failed', ?, datetime('now'))",
-            (str(path.resolve()), content_hash, path.suffix[1:], str(exc)),
+            "INSERT INTO files (path, content_hash, file_type, status, error, folder_id, indexed_at) "
+            "VALUES (?, ?, ?, 'failed', ?, ?, datetime('now'))",
+            (str(path.resolve()), content_hash, path.suffix[1:], str(exc), folder_id),
         )
         conn.commit()
         return "failed"
+
     cur = conn.execute(
-        "INSERT INTO files (path, content_hash, file_type, status, indexed_at) "
-        "VALUES (?, ?, ?, 'indexed', datetime('now'))",
-        (str(path.resolve()), content_hash, path.suffix[1:]),
+        "INSERT INTO files (path, content_hash, file_type, status, folder_id, indexed_at) "
+        "VALUES (?, ?, ?, 'indexed', ?, datetime('now'))",
+        (str(path.resolve()), content_hash, path.suffix[1:], folder_id),
     )
     file_id = cur.lastrowid
 
     texts = [text for _, _, text, _ in chunks]
     vectors = embed_texts(texts)
-
-
-    for (position, page_number, text, word_count), vector in zip (chunks,vectors):
+    for (position, page_number, text, word_count), vector in zip(chunks, vectors):
         conn.execute(
-            "INSERT INTO chunks (file_id, position, page, text, word_count,embedding)"
+            "INSERT INTO chunks (file_id, position, page, text, word_count, embedding) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (file_id, position, page_number if path.suffix == ".pdf" else None,
-            text, word_count,array.array("f",vector).tobytes())
+            text, word_count, array.array("f", vector).tobytes()),
         )
 
     conn.commit()
     return "indexed"
 
-def index_folder(conn: sqlite3.Connection, folder: Path) -> dict[str, int]:
-    counts = {"indexed" : 0, "skipped" : 0, "failed" : 0}
-    folder = Path(folder)
 
-    for path in folder.rglob("*"):
-        if path.is_file() and path.suffix in (".md",".pdf",".txt"):
-            result = ingest_file(conn,path)
+def index_folder(conn: sqlite3.Connection, folder: Path) -> dict[str, int]:
+    """Index every supported file under a folder, returning counts of indexed, skipped, and failed files."""
+    row = conn.execute(
+        "SELECT id FROM folders WHERE path = ?",
+        (str(folder.resolve()),),
+    ).fetchone()
+    folder_id = row["id"] if row is not None else None
+
+    counts = {"indexed": 0, "skipped": 0, "failed": 0}
+    for file_path in folder.rglob("*"):
+        if file_path.is_file() and file_path.suffix in (".md",".txt",".pdf"):
+            result = ingest_file(conn, file_path, folder_id)
             counts[result] += 1
     return counts
+
 
 def add_folder(conn: sqlite3.Connection, folder: Path) -> str:
     """Register a folder for indexing and return its tag, derived from the folder name."""
