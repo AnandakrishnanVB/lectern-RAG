@@ -19,5 +19,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest"]
 
+[project.scripts]
+lectern = "lectern.cli:app"
+
 [tool.setuptools.packages.find]
 include = ["lectern*"]
