@@ -24,6 +24,17 @@ def read_pages(path: Path) -> list[tuple[int, str]]:
 
 def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
     """Index one file. Returns 'indexed' on success or 'failed' if it can't be read."""
+    content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    row = conn.execute(
+            "SELECT id, content_hash FROM files WHERE path = ?",
+            (str(path.resolve()),),
+            ).fetchone()
+    if row is not None:
+        stored_hash = row["content_hash"]
+        if content_hash == stored_hash:
+            return "skipped"
+        conn.execute("DELETE FROM files WHERE id = ?", (row["id"],))
+        conn.commit()
     try:
         pages = read_pages(path)
         if path.suffix == ".pdf":
@@ -44,8 +55,6 @@ def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
         )
         conn.commit()
         return "failed"
-
-    content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     cur = conn.execute(
         "INSERT INTO files (path, content_hash, file_type, status, indexed_at) "
         "VALUES (?, ?, ?, 'indexed', datetime('now'))",
@@ -53,7 +62,7 @@ def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
     )
     file_id = cur.lastrowid
 
-    texts = [text for _, _, text, _, in chunks]
+    texts = [text for _, _, text, _ in chunks]
     vectors = embed_texts(texts)
 
 
