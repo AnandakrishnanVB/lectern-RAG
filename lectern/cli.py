@@ -1,10 +1,48 @@
+import sys
+from pathlib import Path
+
 import typer
+
 from lectern import __version__
+from lectern.config import default_folder_location
+from lectern.db import connect
+from lectern.ingest import add_folder
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
-
 
 @app.command()
 def version() -> None:
     """Print the Lectern version."""
-    print(f"lectern {__version__}")
+    typer.echo(f"lectern {__version__}")
+
+@app.command("add-folder")
+def add_folder_cmd(
+    folder: str,
+    yes: bool = typer.Option(False, "--yes", "-y", help="Create the folder without asking."),
+) -> None:
+    """Register a folder for indexing. A bare name is created on the Desktop."""
+    bare = "/" not in folder and "\\" not in folder and not folder.startswith(".")
+    if bare:
+        desktop = default_folder_location()
+        if not desktop.exists():
+            typer.echo(f"Desktop not found at {desktop}. Run: lectern config set default_folder_location <path>", err=True)
+            raise typer.Exit(code=3)
+        target = desktop / folder
+    else:
+        target = Path(folder)
+    target = target.resolve()
+
+    if not target.exists():
+        if not yes:
+            if not sys.stdin.isatty():
+                typer.echo(f"Folder not found: {target}. Use --yes to create it.", err=True)
+                raise typer.Exit(code=2)
+            if not typer.confirm(f"Folder not found. Create it at {target}?", default=False):
+                typer.echo("Cancelled.")
+                raise typer.Exit(code=1)
+        target.mkdir(parents=True)
+
+    conn = connect()
+    tag = add_folder(conn, target)
+    conn.close()
+    typer.echo(f"Added {target} (tag: {tag})")
