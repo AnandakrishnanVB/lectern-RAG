@@ -1,6 +1,6 @@
 from pathlib import Path
 from lectern.db import connect
-from lectern.ingest import ingest_file
+from lectern.ingest import ingest_file,index_folder
 
 
 def test_ingest_md_indexes_file(tmp_path):
@@ -32,4 +32,19 @@ def test_ingest_pdf_indexes_two_pages(tmp_path):
     assert "photosynthesis" in rows[0]["text"].lower()
     assert rows[1]["page"] == 2
     assert "chlorophyll" in rows[1]["text"].lower()
+    conn.close()
+
+def test_index_folder_indexes_supported_files_only(tmp_path):
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    (folder / "biology.md").write_text("Photosynthesis uses light.", encoding="utf-8")
+    (folder / "cells.txt").write_text("Cells have a nucleus.", encoding="utf-8")
+    (folder / "diagram.png").write_bytes(b"not really a png")
+    conn = connect(tmp_path / "data")
+
+    counts = index_folder(conn, folder)
+
+    assert counts == {"indexed": 2, "skipped": 0, "failed": 0}
+    rows = conn.execute("SELECT path FROM files").fetchall()
+    assert len(rows) == 2
     conn.close()

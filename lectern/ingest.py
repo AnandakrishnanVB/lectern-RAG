@@ -76,3 +76,13 @@ def ingest_file(conn: sqlite3.Connection, path: Path) -> str:
 
     conn.commit()
     return "indexed"
+
+def index_folder(conn: sqlite3.Connection, folder: Path) -> dict[str, int]:
+    counts = {"indexed" : 0, "skipped" : 0, "failed" : 0}
+    folder = Path(folder)
+
+    for path in folder.rglob("*"):
+        if path.is_file() and path.suffix in (".md",".pdf",".txt"):
+            result = ingest_file(conn,path)
+            counts[result] += 1
+    return counts
