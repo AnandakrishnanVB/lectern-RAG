@@ -5,7 +5,7 @@ from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
 from lectern.search import search,list_documents,status
-from lectern.ingest import add_folder,index_folder
+from lectern.ingest import add_folder,index_folder,remove_folder,remove_file
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
 
@@ -100,3 +100,23 @@ def status_cmd() -> None:
     typer.echo(f"Chunks:   {s['chunks']}")
     typer.echo(f"Vectors:  {s['vectors']}")
     typer.echo(f"DB size:  {s['db_bytes']} bytes({s['db_bytes'] / 1024:.1f} KB)")
+
+@app.command("remove")
+def remove_cmd(
+    path: str,) -> None:
+    """Remove a file or folder from the index. Files on disk are not touched."""
+    conn = connect()
+    target = Path(path).resolve()
+
+    if target.is_file():
+        removed = remove_file(conn, target)
+        kind = "file"
+    else:
+        removed = remove_folder(conn, target)
+        kind = "folder"
+    conn.close()
+
+    if not removed:
+        typer.echo("Not in the index.")
+        raise typer.Exit(code=1)
+    typer.echo(f"{kind} removed: {target}")
