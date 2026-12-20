@@ -59,3 +59,21 @@ def list_documents(conn: sqlite3.Connection) -> list[dict]:
         }
         for r in rows
     ]
+
+def status(conn: sqlite3.Connection) -> dict[str, int]:
+    """Return counts of folders, files, chunks, chunks with vectors, and the database size in bytes."""
+    folder_count = conn.execute("SELECT COUNT(*) FROM folders").fetchone()[0]
+    files_count = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
+    chunk_count = conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
+    vector_count = conn.execute("SELECT COUNT(*) FROM chunks WHERE embedding IS NOT NULL ").fetchone()[0]
+    page_count = conn.execute("PRAGMA page_count").fetchone()[0]
+    page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+    db_bytes = page_count * page_size
+
+    return {
+        "folders" : folder_count,
+        "files" : files_count,
+        "chunks" : chunk_count,
+        "vectors" : vector_count,
+        "db_bytes" : db_bytes
+    }

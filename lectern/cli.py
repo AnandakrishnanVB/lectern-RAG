@@ -6,7 +6,7 @@ import typer
 from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
-from lectern.ingest import add_folder
+from lectern.ingest import add_folder,index_folder
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
 
@@ -46,3 +46,17 @@ def add_folder_cmd(
     tag = add_folder(conn, target)
     conn.close()
     typer.echo(f"Added {target} (tag: {tag})")
+
+
+@app.command("index")
+def index_cmd(
+    folder: str = typer.Argument(".", help="Folder to index. Defaults to the current folder."),) -> None:
+    """Index every supported file in a folder."""
+    conn = connect()
+    target = Path(folder)
+    if not target.exists():
+        typer.echo(f"Folder not found: {target}", err=True)
+        raise typer.Exit(code=2)
+    result = index_folder(conn,target)
+    conn.close()
+    typer.echo(f"indexed:{result['indexed']},skipped:{result['skipped']},failed:{result['failed']}")
