@@ -5,7 +5,7 @@ from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
 from lectern.search import search,list_documents,status
-from lectern.ingest import add_folder,index_folder,remove_folder,remove_file
+from lectern.ingest import add_folder,index_folder,remove_folder,remove_file,reset
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
 
@@ -56,7 +56,7 @@ def index_cmd(
     if not target.exists():
         typer.echo(f"Folder not found: {target}", err=True)
         raise typer.Exit(code=2)
-    result = index_folder(conn,target)
+    result = index_folder(conn,target,on_file=lambda p: typer.echo(f"  indexing {p.name}..."),)
     conn.close()
     typer.echo(f"indexed:{result['indexed']},skipped:{result['skipped']},failed:{result['failed']}")
 
@@ -120,3 +120,21 @@ def remove_cmd(
         typer.echo("Not in the index.")
         raise typer.Exit(code=1)
     typer.echo(f"{kind} removed: {target}")
+
+
+@app.command("reset")
+def reset_cmd(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Clear the index without asking."),) -> None:
+    """Clear the whole index. Files on disk are not touched."""
+    if not yes:
+        if not sys.stdin.isatty():
+            typer.echo("Use --yes to clear the index without a terminal.", err=True)
+            raise typer.Exit(code=2)
+        if not typer.confirm("Delete the whole index? Files on disk are not touched.", default=False):
+            typer.echo("Cancelled.")
+            raise typer.Exit(code=1)
+
+    conn = connect()
+    reset(conn)
+    conn.close()
+    typer.echo("Index cleared.")

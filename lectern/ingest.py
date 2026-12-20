@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 import array
 
+from collections.abc import Callable
 from lectern.embed import embed_texts
 from lectern.chunk import chunk_text
 from lectern.extract import (
@@ -76,7 +77,7 @@ def ingest_file(conn: sqlite3.Connection, path: Path, folder_id: int | None = No
     return "indexed"
 
 
-def index_folder(conn: sqlite3.Connection, folder: Path) -> dict[str, int]:
+def index_folder(conn: sqlite3.Connection, folder: Path,on_file: Callable[[Path], None] | None = None,) -> dict[str, int]:
     """Index every supported file under a folder, returning counts of indexed, skipped, and failed files."""
     row = conn.execute(
         "SELECT id FROM folders WHERE path = ?",
@@ -87,6 +88,8 @@ def index_folder(conn: sqlite3.Connection, folder: Path) -> dict[str, int]:
     counts = {"indexed": 0, "skipped": 0, "failed": 0}
     for file_path in folder.rglob("*"):
         if file_path.is_file() and file_path.suffix in (".md",".txt",".pdf"):
+            if on_file is not None:
+                on_file(file_path)
             result = ingest_file(conn, file_path, folder_id)
             counts[result] += 1
     return counts
