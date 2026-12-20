@@ -1,12 +1,10 @@
 import sys
 from pathlib import Path
-
 import typer
-
 from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
-from lectern.search import search
+from lectern.search import search,list_documents
 from lectern.ingest import add_folder,index_folder
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
@@ -73,7 +71,20 @@ def search_cmd(
     conn.close()
     if not results:
         typer.echo("No matches")
-        raise typer.Exit(code=2)
+        return
     for r in results:
         typer.echo(f"{r['score']:.3f}  {r['path']}  page {r['page']}")
         typer.echo(f"    {r['text'][:200]}")
+
+@app.command("list")
+def list_cmd() -> None:
+    """List every file in the index, with its type, status, and chunk count."""
+    conn = connect()
+    results = list_documents(conn)
+    conn.close()
+    if not results:
+        typer.echo("Index is empty")
+        return
+    typer.echo(f"{'TYPE':<4} {'STATUS':<8} {'CHUNKS':>6}  PATH")
+    for r in results:
+        typer.echo(f"{r['type']:<4} {r['status']:<8} {r['count']:>4}  {r['path']}")
