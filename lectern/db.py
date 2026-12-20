@@ -70,8 +70,11 @@ def connect(data_dir: Path = DEFAULT_DATA_DIR) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     load_vector_extension(conn)
     migrate(conn)
+    conn.execute(
+        "SELECT vector_init('chunks', 'embedding', ?)",
+        (f"type=FLOAT32,dimension={EMBEDDING_DIM},distance=COSINE",),
+    ).fetchone()
     return conn
-
 
 def load_vector_extension(conn: sqlite3.Connection) -> None:
     """Load the sqlite-vector extension bundled with the sqlite_vector package."""
@@ -96,12 +99,6 @@ def migrate(conn: sqlite3.Connection) -> None:
         if version <= current:
             continue
         conn.executescript(MIGRATIONS[version])
-        if version == 1:
-            # Tell sqlite-vector which column holds vectors and how to compare them.
-            conn.execute(
-                "SELECT vector_init('chunks', 'embedding', ?)",
-                (f"type=FLOAT32,dimension={EMBEDDING_DIM},distance=COSINE",),
-            )
         conn.execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)",
             (str(version),),

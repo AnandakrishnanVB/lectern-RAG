@@ -6,6 +6,7 @@ import typer
 from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
+from lectern.search import search
 from lectern.ingest import add_folder,index_folder
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
@@ -60,3 +61,19 @@ def index_cmd(
     result = index_folder(conn,target)
     conn.close()
     typer.echo(f"indexed:{result['indexed']},skipped:{result['skipped']},failed:{result['failed']}")
+
+@app.command("search")
+def search_cmd(
+    question: str,
+    top_k: int = typer.Option(5, "--top-k", help="How many results to show."),) -> None:
+    """Search your indexed notes and print the closest passages."""
+
+    conn = connect()
+    results = search(conn,question,top_k)
+    conn.close()
+    if not results:
+        typer.echo("No matches")
+        raise typer.Exit(code=2)
+    for r in results:
+        typer.echo(f"{r['score']:.3f}  {r['path']}  page {r['page']}")
+        typer.echo(f"    {r['text'][:200]}")
