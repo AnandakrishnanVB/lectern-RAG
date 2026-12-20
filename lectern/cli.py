@@ -4,7 +4,7 @@ import typer
 from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
-from lectern.search import search,list_documents
+from lectern.search import search,list_documents,status
 from lectern.ingest import add_folder,index_folder
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
@@ -88,3 +88,15 @@ def list_cmd() -> None:
     typer.echo(f"{'TYPE':<4} {'STATUS':<8} {'CHUNKS':>6}  PATH")
     for r in results:
         typer.echo(f"{r['type']:<4} {r['status']:<8} {r['count']:>4}  {r['path']}")
+
+@app.command("status")
+def status_cmd() -> None:
+    """Show how many folders, files, chunks, and vectors are indexed, and the database size."""
+    conn = connect()
+    s = status(conn)
+    conn.close()
+    typer.echo(f"Folders:  {s['folders']}")
+    typer.echo(f"Files:    {s['files']}")
+    typer.echo(f"Chunks:   {s['chunks']}")
+    typer.echo(f"Vectors:  {s['vectors']}")
+    typer.echo(f"DB size:  {s['db_bytes']} bytes({s['db_bytes'] / 1024:.1f} KB)")
