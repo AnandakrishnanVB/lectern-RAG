@@ -1,5 +1,6 @@
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+from pathlib import Path
 
 
 class NoTextLayerError(ValueError):

@@ -1,7 +1,7 @@
 from lectern.search import embed_query
 from lectern.db import connect
 from lectern.ingest import ingest_file
-from lectern.search import list_documents
+from lectern.search import list_documents,status
 from pathlib import Path
 
 
@@ -20,4 +20,14 @@ def test_list_documents_shows_indexed_file(tmp_path):
     assert docs[0]["type"] == "pdf"
     assert docs[0]["status"] == "indexed"
     assert docs[0]["count"] == 2
+    conn.close()
+
+def test_status_on_empty_database(tmp_path):
+    conn = connect(tmp_path / "data")
+    s = status(conn)
+    assert s["folders"] == 0
+    assert s["files"] == 0
+    assert s["chunks"] == 0
+    assert s["vectors"] == 0
+    assert s["db_bytes"] > 0
     conn.close()
