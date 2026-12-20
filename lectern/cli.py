@@ -138,3 +138,53 @@ def reset_cmd(
     reset(conn)
     conn.close()
     typer.echo("Index cleared.")
+
+
+@app.command("doctor")
+def doctor_cmd() -> None:
+    """Check the setup: Python version, the vector extension, the embedding model, and the database. Exits with code 3 if a check fails."""
+    import sys
+
+    from lectern.embed import _get_model
+
+    def check_python():
+        if sys.version_info < (3, 10):
+            raise RuntimeError(f"Python {sys.version_info.major}.{sys.version_info.minor} is older than 3.10")
+
+    def check_extension():
+        conn = connect()
+        conn.close()
+
+    def check_model():
+        _get_model()
+
+    def check_database():
+        conn = connect()
+        conn.execute("SELECT COUNT(*) FROM files").fetchone()
+        conn.close()
+
+    checks = [
+        ("Python version", check_python),
+        ("Vector extension", check_extension),
+        ("Embedding model", check_model),
+        ("Database", check_database),
+    ]
+
+    failed = False
+    for name, check in checks:
+        try:
+            check()
+            typer.echo(f"{name}: ok")
+        except Exception as exc:
+            failed = True
+            typer.echo(f"{name}: FAIL, {exc}")
+
+    if failed:
+        raise typer.Exit(code=3)
+
+@app.command("serve")
+def serve_cmd() -> None:
+    """Start the MCP server so Claude can search your indexed notes."""
+    from lectern.mcp_server import run
+
+    run()
