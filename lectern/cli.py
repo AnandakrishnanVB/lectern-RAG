@@ -182,9 +182,51 @@ def doctor_cmd() -> None:
     if failed:
         raise typer.Exit(code=3)
 
+
+
 @app.command("serve")
 def serve_cmd() -> None:
     """Start the MCP server so Claude can search your indexed notes."""
     from lectern.mcp_server import run
 
     run()
+
+@app.command("setup-claude")
+def setup_claude_cmd() -> None:
+    """Add the Lectern server to Claude Desktop's config file, keeping any other servers."""
+    import json
+    import os
+    import sys
+
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        typer.echo("APPDATA is not set. This command supports Windows only for now.", err=True)
+        raise typer.Exit(code=3)
+
+    config_file = Path(appdata) / "Claude" / "claude_desktop_config.json"
+    exe = Path(sys.executable).parent / "lectern.exe"
+    if not exe.exists():
+        typer.echo(f"lectern.exe not found at {exe}. Run: pip install -e .", err=True)
+        raise typer.Exit(code=3)
+
+    data_dir = (Path.cwd() / ".lectern").resolve()
+
+    config = {}
+    if config_file.exists():
+        try:
+            config = json.loads(config_file.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            typer.echo(f"Cannot read {config_file}: {exc}. Fix or remove it, then run again.", err=True)
+            raise typer.Exit(code=2)
+
+    config.setdefault("mcpServers", {})
+    config["mcpServers"]["lectern"] = {
+        "command": str(exe),
+        "args": ["serve"],
+        "env": {"LECTERN_DATA_DIR": str(data_dir)},
+    }
+
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    config_file.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    typer.echo(f"Added lectern to {config_file}")
+    typer.echo("Restart Claude Desktop to load it.")
