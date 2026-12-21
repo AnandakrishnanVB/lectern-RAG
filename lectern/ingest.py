@@ -127,3 +127,8 @@ def reset(conn: sqlite3.Connection) -> None:
     cur_file = conn.execute("DELETE FROM files")
     cur_folder = conn.execute("DELETE FROM folders")
     conn.commit()
+
+def list_folders(conn: sqlite3.Connection) -> list[Path]:
+    """Return the absolute path of every registered folder."""
+    rows = conn.execute("SELECT path FROM folders").fetchall()
+    return [Path(r["path"]) for r in rows]

@@ -5,7 +5,7 @@ from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
 from lectern.search import search,list_documents,status
-from lectern.ingest import add_folder,index_folder,remove_folder,remove_file,reset
+from lectern.ingest import add_folder,index_folder,remove_folder,remove_file,reset,list_folders
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
 
@@ -49,17 +49,35 @@ def add_folder_cmd(
 
 @app.command("index")
 def index_cmd(
-    folder: str = typer.Argument(".", help="Folder to index. Defaults to the current folder."),) -> None:
-    """Index every supported file in a folder."""
+    folder: str | None = typer.Argument(None, help="Folder to index. Omit to index all registered folders."),
+) -> None:
+    """Index a folder, or every registered folder when no path is given."""
     conn = connect()
-    target = Path(folder)
-    if not target.exists():
-        typer.echo(f"Folder not found: {target}", err=True)
-        raise typer.Exit(code=2)
-    result = index_folder(conn,target,on_file=lambda p: typer.echo(f"  indexing {p.name}..."),)
-    conn.close()
-    typer.echo(f"indexed:{result['indexed']},skipped:{result['skipped']},failed:{result['failed']}")
+    if folder is not None:
+        targets = [Path(folder).resolve()]
+    else:
+        targets = list_folders(conn)
+        if not targets:
+            conn.close()
+            typer.echo("No folders registered. Use: lectern add-folder <path>")
+            raise typer.Exit(code=1)
 
+    total = {"indexed": 0, "skipped": 0, "failed": 0}
+    for target in targets:
+        if not target.exists():
+            typer.echo(f"Skipping missing folder: {target}", err=True)
+            continue
+        counts = index_folder(
+            conn,
+            target,
+            on_file=lambda p: typer.echo(f"  indexing {p.name}..."),
+        )
+        for key in total:
+            total[key] += counts[key]
+    conn.close()
+    typer.echo(f"indexed: {total['indexed']}, skipped: {total['skipped']}, failed: {total['failed']}")
+
+    
 @app.command("search")
 def search_cmd(
     question: str,

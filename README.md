@@ -54,9 +54,13 @@ The first install is about 1 GB on Windows, because the embedding library includ
 
 ```bash
 lectern add-folder "C:\path\to\your\notes" --yes
-lectern index "C:\path\to\your\notes"
+lectern index
 lectern search "your question" --top-k 3
 ```
+
+`add-folder` registers a folder, and `lectern index` with no path re-indexes every registered folder. To index one folder directly without registering it, give its path: `lectern index "C:\path\to\your\notes"`.
+
+With no path and no registered folders, `index` stops with a message and indexes nothing, so it never scans the folder you happen to be in.
 
 The first `index` is slow, because every chunk goes through the model. Later runs skip unchanged files.
 
@@ -162,7 +166,7 @@ When Claude's answer looks wrong, run `lectern search` with the same question. I
 | Command | What it does |
 |---|---|
 | `lectern add-folder <path>` | Register a folder for indexing. A bare name is created on the Desktop. `--yes` skips the prompt. |
-| `lectern index [path]` | Index every supported file in a folder. Unchanged files are skipped. |
+| `lectern index [path]` | Index the folder you name. With no path, index every registered folder. Unchanged files are skipped. |
 | `lectern search "<question>"` | Print the passages closest to the question. `--top-k` sets how many. |
 | `lectern list` | List indexed files with type, status, and chunk count. |
 | `lectern status` | Show counts of folders, files, chunks, and vectors, and the database size. |
@@ -178,7 +182,7 @@ Exit codes: 0 for success, 1 for a cancelled prompt or a not-found result, 2 for
 ## Troubleshooting
 
 - **Claude doesn't show the tool.** Check that the config file is valid JSON with one top-level object, restart Claude fully from the system tray, and read the MCP logs in the Claude data folder.
-- **Claude's answers are empty or off-topic.** Run `lectern status`. If the file count is zero, index your folder. If it's correct, check the question with `lectern search`.
+- **Claude's answers are empty or off-topic.** Run `lectern status`. If the file count is zero, register your folder with `add-folder` and run `lectern index`. If it's correct, check the question with `lectern search`.
 - **The first index is slow.** The model loads and embeds each chunk, so a large folder takes minutes. This is expected; it doesn't mean the command is stuck.
 - **A file shows `failed`.** It has no text layer, usually a scanned or handwritten PDF. Run `lectern list` to see the status. OCR isn't supported yet.
 - **`lectern` is not recognised.** Activate the virtual environment with `.venv\Scripts\activate`, or run the install step again.
