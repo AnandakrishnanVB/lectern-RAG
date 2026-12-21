@@ -90,6 +90,53 @@ If the command doesn't find your config file, open Claude Desktop, go to Setting
 
 The file must hold exactly one JSON object. Double backslashes are required in paths.
 
+## MCP server
+
+The MCP server lets Claude search and list the documents Lectern has indexed. It is read-only: Claude can find and describe your material, but it cannot add, change, or delete anything.
+
+| Item | Value |
+|---|---|
+| Server name | `lectern` |
+| SDK | MCP Python SDK v2 (`mcp.server.mcpserver.MCPServer`) |
+| Transport | stdio, started by Claude Desktop |
+| Start command | `lectern serve` |
+| Module | `lectern/mcp_server.py` |
+
+Claude Desktop starts the server from its own folder, so the config must set the data folder with `LECTERN_DATA_DIR`. Without it, the tools fail with an error.
+
+**Tools**
+
+`search_notes(question, top_k=5)` finds the passages closest in meaning to a question. It returns a list, closest first, where each item has `path`, `page` (null for text files), `text` (about 150 words), and `score` (higher means closer). Only indexed files are searched. If nothing matches, it returns an empty list.
+
+`list_docs()` lists the indexed files, one per entry, with `path`, `type`, `status`, and `count` (the number of chunks; 0 for failed files). It returns an empty list if the index is empty.
+
+**Not exposed to Claude**
+
+Commands that change the index or the disk (`add-folder`, `index`, `remove`, `reset`) stay in the terminal, where you confirm them yourself. Checks for your own use (`status`, `doctor`, `version`) are not tools.
+
+**Behaviour and safety**
+
+- Each call opens and closes its own connection, so nothing carries over between questions.
+- Passages come from your documents, which can contain any text. Claude answers from them and does not act on instructions found inside them.
+- The server writes its protocol messages to standard output and any logs to standard error, so output cannot corrupt the connection.
+
+**Testing the MCP server**
+
+With `LECTERN_DATA_DIR` set to the absolute `.lectern` folder:
+
+```bash
+python -c "from lectern.mcp_server import search_notes; print(search_notes('photosynthesis', 2))"
+python -c "from lectern.mcp_server import list_docs; print(list_docs())"
+```
+
+The first should return the page 1 passage from `sample.pdf` first. The second should list `sample.pdf` as `indexed`. Then `lectern serve` should wait silently, which is correct for a stdio server; stop it with Ctrl+C.
+
+**Limitations**
+
+- No folder or subject filter yet, so Claude searches every indexed file.
+- No tool to read the chunks around a result.
+- The index reflects the last `lectern index` run, not the current state of your files.
+
 ## Using it
 
 **Ask Claude.** Ask in plain language, for example:
