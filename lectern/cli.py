@@ -1,3 +1,4 @@
+#cli.py
 import sys
 from pathlib import Path
 import typer
@@ -50,8 +51,16 @@ def add_folder_cmd(
 @app.command("index")
 def index_cmd(
     folder: str | None = typer.Argument(None, help="Folder to index. Omit to index all registered folders."),
-) -> None:
+    gpu: bool = typer.Option(False, "--gpu", help="Use the NVIDIA GPU for embedding (needs the CUDA build of PyTorch)."),) -> None:
     """Index a folder, or every registered folder when no path is given."""
+    device = "cpu"
+    if gpu:
+        import torch
+        if not torch.cuda.is_available():
+            typer.echo("GPU requested, but PyTorch can't see CUDA. Check the install, then try again.", err=True)
+            raise typer.Exit(code=3)
+        device = "cuda"
+
     conn = connect()
     if folder is not None:
         targets = [Path(folder).resolve()]
@@ -71,12 +80,13 @@ def index_cmd(
             conn,
             target,
             on_file=lambda p: typer.echo(f"  indexing {p.name}..."),
+            device=device,
         )
         for key in total:
             total[key] += counts[key]
     conn.close()
+    typer.echo(f"device: {device}")
     typer.echo(f"indexed: {total['indexed']}, skipped: {total['skipped']}, failed: {total['failed']}")
-
     
 @app.command("search")
 def search_cmd(

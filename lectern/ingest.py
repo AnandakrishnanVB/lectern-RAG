@@ -1,3 +1,4 @@
+#ingest.py
 import hashlib
 import sqlite3
 from pathlib import Path
@@ -23,7 +24,7 @@ def read_pages(path: Path) -> list[tuple[int, str]]:
     raise ValueError(f"Unsupported file type: {path.suffix}")
 
 
-def ingest_file(conn: sqlite3.Connection, path: Path, folder_id: int | None = None) -> str:
+def ingest_file(conn: sqlite3.Connection, path: Path, folder_id: int | None = None ,  device: str = "cpu") -> str:
     """Index one file, recording its folder if given. Returns 'indexed', 'skipped', or 'failed'."""
     content_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     row = conn.execute(
@@ -64,7 +65,7 @@ def ingest_file(conn: sqlite3.Connection, path: Path, folder_id: int | None = No
     file_id = cur.lastrowid
 
     texts = [text for _, _, text, _ in chunks]
-    vectors = embed_texts(texts)
+    vectors = embed_texts(texts,device=device)
     for (position, page_number, text, word_count), vector in zip(chunks, vectors):
         conn.execute(
             "INSERT INTO chunks (file_id, position, page, text, word_count, embedding) "
@@ -77,7 +78,7 @@ def ingest_file(conn: sqlite3.Connection, path: Path, folder_id: int | None = No
     return "indexed"
 
 
-def index_folder(conn: sqlite3.Connection, folder: Path,on_file: Callable[[Path], None] | None = None,) -> dict[str, int]:
+def index_folder(conn: sqlite3.Connection, folder: Path,on_file: Callable[[Path], None] | None = None,device: str = "cpu") -> dict[str, int]:
     """Index every supported file under a folder, returning counts of indexed, skipped, and failed files."""
     row = conn.execute(
         "SELECT id FROM folders WHERE path = ?",
@@ -90,7 +91,7 @@ def index_folder(conn: sqlite3.Connection, folder: Path,on_file: Callable[[Path]
         if file_path.is_file() and file_path.suffix in (".md",".txt",".pdf"):
             if on_file is not None:
                 on_file(file_path)
-            result = ingest_file(conn, file_path, folder_id)
+            result = ingest_file(conn, file_path, folder_id,device=device)
             counts[result] += 1
     return counts
 
@@ -127,6 +128,7 @@ def reset(conn: sqlite3.Connection) -> None:
     cur_file = conn.execute("DELETE FROM files")
     cur_folder = conn.execute("DELETE FROM folders")
     conn.commit()
+    conn.execute('VACUUM')
 
 def list_folders(conn: sqlite3.Connection) -> list[Path]:
     """Return the absolute path of every registered folder."""
