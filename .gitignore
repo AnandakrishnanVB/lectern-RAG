@@ -3,4 +3,6 @@
 __pycache__/
 *.db
 *.egg-info/
-fixtures
+test/fixtures/
+*.txt
+*.pdf
