@@ -6,7 +6,7 @@ from lectern import __version__
 from lectern.config import default_folder_location
 from lectern.db import connect
 from lectern.search import search,list_documents,status
-from lectern.ingest import add_folder,index_folder,remove_folder,remove_file,reset,list_folders
+from lectern.ingest import add_folder,index_folder,remove_folder,remove_file,reset,list_folders,ingest_file
 
 app = typer.Typer(help="Lectern: search your own notes and PDFs.", no_args_is_help=True)
 
@@ -50,9 +50,10 @@ def add_folder_cmd(
 
 @app.command("index")
 def index_cmd(
-    folder: str | None = typer.Argument(None, help="Folder to index. Omit to index all registered folders."),
-    gpu: bool = typer.Option(False, "--gpu", help="Use the NVIDIA GPU for embedding (needs the CUDA build of PyTorch)."),) -> None:
-    """Index a folder, or every registered folder when no path is given."""
+    folder: str | None = typer.Argument(None, help="Folder or file to index. Omit to index all registered folders."),
+    gpu: bool = typer.Option(False, "--gpu", help="Use the NVIDIA GPU for embedding (needs the CUDA build of PyTorch)."),
+) -> None:
+    """Index a folder or a single file, or every registered folder when no path is given."""
     device = "cpu"
     if gpu:
         import torch
@@ -62,8 +63,24 @@ def index_cmd(
         device = "cuda"
 
     conn = connect()
+
     if folder is not None:
-        targets = [Path(folder).resolve()]
+        target = Path(folder).resolve()
+        if not target.exists():
+            conn.close()
+            typer.echo(f"Not found: {target}", err=True)
+            raise typer.Exit(code=2)
+        if target.is_file():
+            if target.suffix not in (".md", ".txt", ".pdf"):
+                conn.close()
+                typer.echo(f"Unsupported file type: {target.suffix}", err=True)
+                raise typer.Exit(code=2)
+            result = ingest_file(conn, target, None, device=device)
+            conn.close()
+            typer.echo(f"  {target.name}: {result}")
+            typer.echo(f"device: {device}")
+            return
+        targets = [target]
     else:
         targets = list_folders(conn)
         if not targets:
@@ -87,6 +104,7 @@ def index_cmd(
     conn.close()
     typer.echo(f"device: {device}")
     typer.echo(f"indexed: {total['indexed']}, skipped: {total['skipped']}, failed: {total['failed']}")
+
     
 @app.command("search")
 def search_cmd(
