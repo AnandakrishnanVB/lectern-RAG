@@ -1,5 +1,156 @@
-# Lectern - RAG
+# Lectern
 
 Local RAG search over your own notes and PDFs, with Claude via MCP.
 
-Work in progress.
+Lectern indexes folders of notes and PDFs on your computer, then lets Claude answer your questions from them. Each answer names the file and page it came from. Your documents stay on your machine; only the passages Claude needs for a question are sent to it.
+
+## Use cases
+
+- **Exam revision:** ask Claude questions about your course notes and past papers.
+- **Personal document search:** find the passage you half-remember across a folder of PDFs.
+- **Research notes:** ask what your reading says about a topic, with the source for each point.
+
+## How it works
+
+1. **Index:** each file is read, split into chunks of about 150 words, and each chunk is turned into a 384-number vector that captures its meaning. The text and vectors are stored in one SQLite file.
+2. **Search:** your question is turned into a vector the same way, and the chunks with the closest vectors are returned.
+3. **Answer:** Claude receives those passages through the MCP server, and writes the answer from them.
+
+Lectern is retrieval, not generation. It finds the passages; Claude writes the answer.
+
+## Technology
+
+| Part | Technology |
+|---|---|
+| Language | Python 3.10+ |
+| Database | SQLite, with the sqlite-vector extension for vector search |
+| Embeddings | Sentence Transformers, model `all-MiniLM-L6-v2` (384 dimensions) |
+| PDF reading | pypdf |
+| CLI | Typer |
+| Claude integration | MCP Python SDK (v2), stdio transport |
+| Tests | pytest |
+
+## Requirements
+
+- Python 3.10 or newer
+- Git
+- Claude Desktop
+- Windows is tested. Linux is untested.
+
+## Install
+
+```bash
+git clone https://github.com/AnandakrishnanVB/Lectern-RAG.git
+cd Lectern-RAG
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS and Linux
+pip install -e .
+```
+
+The first install is about 1 GB on Windows, because the embedding library includes PyTorch. The model itself downloads on first use, about 90 MB.
+
+## Quickstart
+
+```bash
+lectern add-folder "C:\path\to\your\notes" --yes
+lectern index "C:\path\to\your\notes"
+lectern search "your question" --top-k 3
+```
+
+The first `index` is slow, because every chunk goes through the model. Later runs skip unchanged files.
+
+## Connect Claude Desktop
+
+Run the setup command from the project folder:
+
+```bash
+lectern setup-claude
+```
+
+Then quit Claude Desktop completely from the system tray and open it again. Ask a question about your notes, and Claude should call the `search_notes` tool.
+
+**Manual setup**
+
+If the command doesn't find your config file, open Claude Desktop, go to Settings, then Extensions, and choose **Edit config**. Put this in the file, replacing the two paths with your own:
+
+```json
+{
+  "mcpServers": {
+    "lectern": {
+      "command": "C:\\path\\to\\Lectern-RAG\\.venv\\Scripts\\lectern.exe",
+      "args": ["serve"],
+      "env": {
+        "LECTERN_DATA_DIR": "C:\\path\\to\\Lectern-RAG\\.lectern"
+      }
+    }
+  }
+}
+```
+
+The file must hold exactly one JSON object. Double backslashes are required in paths.
+
+## Using it
+
+**Ask Claude.** Ask in plain language, for example:
+
+- "What does my biology notes say about photosynthesis?"
+- "Which of my files cover the Cortex-M processors?"
+- "What material do I have on embedded C?"
+
+Claude chooses the tools itself, and it names the source of each answer.
+
+**Check in the terminal:**
+
+```bash
+lectern list              # what is indexed, with type, status, and chunk count
+lectern status            # totals and database size
+lectern search "question" --top-k 3   # the passages that match
+```
+
+When Claude's answer looks wrong, run `lectern search` with the same question. If the right passage doesn't appear there, re-index that folder.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `lectern add-folder <path>` | Register a folder for indexing. A bare name is created on the Desktop. `--yes` skips the prompt. |
+| `lectern index [path]` | Index every supported file in a folder. Unchanged files are skipped. |
+| `lectern search "<question>"` | Print the passages closest to the question. `--top-k` sets how many. |
+| `lectern list` | List indexed files with type, status, and chunk count. |
+| `lectern status` | Show counts of folders, files, chunks, and vectors, and the database size. |
+| `lectern remove <path>` | Remove a file or folder from the index. Files on disk are not touched. |
+| `lectern reset` | Clear the whole index after confirmation. `--yes` skips the prompt. |
+| `lectern doctor` | Check the Python version, the vector extension, the model, and the database. |
+| `lectern serve` | Start the MCP server. Claude Desktop runs this for you. |
+| `lectern setup-claude` | Write the Lectern entry into Claude Desktop's config. |
+| `lectern version` | Print the version. |
+
+Exit codes: 0 for success, 1 for a cancelled prompt or a not-found result, 2 for bad usage such as a missing folder without `--yes`, and 3 for a setup problem.
+
+## Troubleshooting
+
+- **Claude doesn't show the tool.** Check that the config file is valid JSON with one top-level object, restart Claude fully from the system tray, and read the MCP logs in the Claude data folder.
+- **Claude's answers are empty or off-topic.** Run `lectern status`. If the file count is zero, index your folder. If it's correct, check the question with `lectern search`.
+- **The first index is slow.** The model loads and embeds each chunk, so a large folder takes minutes. This is expected; it doesn't mean the command is stuck.
+- **A file shows `failed`.** It has no text layer, usually a scanned or handwritten PDF. Run `lectern list` to see the status. OCR isn't supported yet.
+- **`lectern` is not recognised.** Activate the virtual environment with `.venv\Scripts\activate`, or run the install step again.
+
+## Privacy
+
+- Documents, extracted text, and vectors are stored only in the `.lectern` folder inside the project.
+- The embedding model runs locally. Nothing is sent to a third party for indexing or search.
+- Claude receives only the passages a search returns, and only when you ask a question that uses them.
+
+## Limitations
+
+- Text files (`.txt`, `.md`) and PDFs with a text layer. Scanned and handwritten PDFs are recorded as `failed`.
+- Search covers all indexed files. A filter by folder or subject in Claude is not yet available.
+- Windows is tested. Linux support is untested.
+- The index is rebuilt by running `lectern index` again, not updated automatically when files change.
+
+## Licence
+
+Copyright (c) 2026 Anandakrishnan VB. All rights reserved.
+
+The source code is published so you can read it and run it on your own machine. You may not copy, modify, or redistribute it, in whole or in part, without written permission from the author.
