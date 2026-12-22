@@ -12,7 +12,7 @@ Lectern indexes folders of notes and PDFs on your computer, then lets Claude ans
 
 ## How it works
 
-1. **Index:** each file is read, split into chunks of about 150 words, and each chunk is turned into a 384-number vector that captures its meaning. The text and vectors are stored in one SQLite file.
+1. **Index:** each file is read, split into chunks of about 170 words, and each chunk is turned into a 384-number vector that captures its meaning. The text and vectors are stored in one SQLite file.
 2. **Search:** your question is turned into a vector the same way, and the chunks with the closest vectors are returned.
 3. **Answer:** Claude receives those passages through the MCP server, and writes the answer from them.
 
@@ -24,7 +24,7 @@ Lectern is retrieval, not generation. It finds the passages; Claude writes the a
 |---|---|
 | Language | Python 3.10+ |
 | Database | SQLite, with the sqlite-vector extension for vector search |
-| Embeddings | Sentence Transformers, model `all-MiniLM-L6-v2` (384 dimensions) |
+| Embeddings | Sentence Transformers, model `all-MiniLM-L6-v2` (384 dimensions, 256-token input limit) |
 | PDF reading | pypdf |
 | CLI | Typer |
 | Claude integration | MCP Python SDK (v2), stdio transport |
@@ -46,25 +46,35 @@ cd Lectern-RAG
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 # source .venv/bin/activate     # macOS and Linux
-pip install -e .
 ```
 
-The first install is about 1 GB on Windows, because the embedding library includes PyTorch. The model itself downloads on first use, about 90 MB.
+**Step 1: Install PyTorch.** Lectern uses PyTorch to run the embedding model. On Windows, `pip install torch` installs the CPU-only build, which can't use an NVIDIA GPU. To enable the GPU, install the CUDA build first:
 
-By default, `pip install -e .` installs the CPU-only build of PyTorch, which doesn't use an NVIDIA GPU. To use the GPU with `lectern index --gpu`, replace PyTorch with the CUDA build. Get the exact command from pytorch.org (choose Windows, Pip, and your CUDA version), then run:
+1. Run `nvidia-smi` in a terminal. If it prints a table, note the **CUDA Version** in the top right. If the command isn't found, skip this step and use the CPU build.
+2. Go to [pytorch.org](https://pytorch.org), choose **Stable**, **Windows**, **Pip**, **Python**, and the CUDA version at or below the one `nvidia-smi` shows. Copy the install command it gives you.
+3. Run that command in the activated virtual environment. For example:
+   ```bash
+   pip install torch --index-url https://download.pytorch.org/whl/cu132
+   ```
+   Use the exact command from pytorch.org, since the index URL depends on your CUDA version.
 
-```bash
-pip uninstall -y torch
-pip install torch --index-url https://download.pytorch.org/whl/cu132
-```
-
-Replace the index URL with the one pytorch.org gives you for your CUDA version. Then check it:
+Check the install:
 
 ```bash
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
-`True` means the GPU can be used.
+`True` means a GPU build that can see your NVIDIA card. `False` means the CPU build, or no usable NVIDIA GPU. Lectern still works either way. Only `lectern index --gpu` requires `True`.
+
+**Step 2: Install Lectern.**
+
+```bash
+pip install -e .
+```
+
+Use `-e` when developing Lectern. For a normal user, `pip install .` is enough, and the commands keep working if the folder moves.
+
+The model downloads on first use, about 90 MB.
 
 ## Quickstart
 
@@ -74,11 +84,11 @@ lectern index
 lectern search "your question" --top-k 3
 ```
 
-`add-folder` registers a folder, and `lectern index` with no path re-indexes every registered folder. To index one folder directly without registering it, give its path: `lectern index "C:\path\to\your\notes"`.
+`add-folder` registers a folder, and `lectern index` with no path re-indexes every registered folder. To index one folder directly without registering it, give its path: `lectern index "C:\path\to\your\notes"`. To index a single file, pass its path: `lectern index "C:\path\to\notes.pdf"`.
 
 With no path and no registered folders, `index` stops with a message and indexes nothing, so it never scans the folder you happen to be in.
 
-The first `index` is slow, because every chunk goes through the model. Later runs skip unchanged files. For faster indexing on an NVIDIA GPU, use `lectern index --gpu`. It stops with an error if PyTorch can't see CUDA, rather than quietly running on the CPU.
+The first `index` is slow, because every chunk goes through the model. Later runs skip unchanged files. For faster indexing on an NVIDIA GPU, install the CUDA build of PyTorch first (see Install), then use `lectern index --gpu`. It stops with an error if PyTorch can't see CUDA, rather than quietly running on the CPU.
 
 Every command is also available as `lt`, for example `lt index --gpu`.
 
@@ -128,7 +138,7 @@ Claude Desktop starts the server from its own folder, so the config must set the
 
 **Tools**
 
-`search_notes(question, top_k=5)` finds the passages closest in meaning to a question. It returns a list, closest first, where each item has `path`, `page` (null for text files), `text` (about 150 words), and `score` (higher means closer). Only indexed files are searched. If nothing matches, it returns an empty list.
+`search_notes(question, top_k=5)` finds the passages closest in meaning to a question. It returns a list, closest first, where each item has `path`, `page` (null for text files), `text` (about 170 words), and `score` (higher means closer). Only indexed files are searched. If nothing matches, it returns an empty list.
 
 `list_docs()` lists the indexed files, one per entry, with `path`, `type`, `status`, and `count` (the number of chunks; 0 for failed files). It returns an empty list if the index is empty.
 
@@ -184,7 +194,7 @@ When Claude's answer looks wrong, run `lectern search` with the same question. I
 | Command | What it does |
 |---|---|
 | `lectern add-folder <path>` | Register a folder for indexing. A bare name is created on the Desktop. `--yes` skips the prompt. |
-| `lectern index [path] [--gpu]` | Index the folder you name. With no path, index every registered folder. `--gpu` uses the NVIDIA GPU and needs the CUDA build of PyTorch. Unchanged files are skipped. |
+| `lectern index [path] [--gpu]` | Index a folder or a single file, or every registered folder with no path. `--gpu` uses the NVIDIA GPU and needs the CUDA build of PyTorch. Unchanged files are skipped. |
 | `lectern search "<question>"` | Print the passages closest to the question. `--top-k` sets how many. |
 | `lectern list` | List indexed files with type, status, and chunk count. |
 | `lectern status` | Show counts of folders, files, chunks, and vectors, and the database size. |
@@ -204,7 +214,7 @@ Exit codes: 0 for success, 1 for a cancelled prompt or a not-found result, 2 for
 - **Claude doesn't show the tool.** Check that the config file is valid JSON with one top-level object, restart Claude fully from the system tray, and read the MCP logs in the Claude data folder.
 - **Claude's answers are empty or off-topic.** Run `lectern status`. If the file count is zero, register your folder with `add-folder` and run `lectern index`. If it's correct, check the question with `lectern search`.
 - **The first index is slow.** The model loads and embeds each chunk, so a large folder takes minutes. This is expected; it doesn't mean the command is stuck.
-- **`--gpu` stops with "PyTorch can't see CUDA".** The CPU-only build of PyTorch is installed. Follow the CUDA steps in the Install section, then check with the `torch.cuda.is_available()` command.
+- **`--gpu` stops with "PyTorch can't see CUDA".** The CPU-only build of PyTorch is installed. Follow Step 1 in the Install section, then check with the `torch.cuda.is_available()` command.
 - **A file shows `failed`.** It has no text layer, usually a scanned or handwritten PDF. Run `lectern list` to see the status. OCR isn't supported yet.
 - **`lectern` or `lt` is not recognised.** Activate the virtual environment with `.venv\Scripts\activate`, or run the install step again.
 - **`lectern` or `lt` gives `No module named 'lectern'`.** The package isn't installed in the active virtual environment. Run `pip install -e .` again. If pip reports a `~ectern-rag` folder in `site-packages`, delete it and reinstall.
@@ -222,6 +232,7 @@ Exit codes: 0 for success, 1 for a cancelled prompt or a not-found result, 2 for
 - Search covers all indexed files. A filter by folder or subject in Claude is not yet available.
 - Windows is tested. Linux support is untested.
 - The index is rebuilt by running `lectern index` again, not updated automatically when files change.
+- The embedding model reads at most 256 tokens per chunk. Chunks of about 170 words stay within that limit for ordinary prose; dense technical text with long terms may use more tokens and get cut off.
 
 ## Licence
 
