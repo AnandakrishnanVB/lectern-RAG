@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 # all-MiniLM-L6-v2 reads about 256 tokens. 150 words is roughly 200 tokens,
 # so each chunk stays inside that limit.
-DEFAULT_MAX_WORDS = 150
+DEFAULT_MAX_WORDS = 170
 DEFAULT_OVERLAP_WORDS = 30
 
 @dataclass(frozen=True)
@@ -15,7 +15,6 @@ class Chunk:
     text: str
     position: int
     word_count: int
-
 
 
 def _word_count(text: str) -> int:
