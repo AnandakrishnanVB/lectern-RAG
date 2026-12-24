@@ -76,7 +76,7 @@ Use `-e` when developing Lectern. For a normal user, `pip install .` is enough, 
 
 The model downloads on first use, about 90 MB.
 
-## Quickstart
+## Quickstart.
 
 ```bash
 lectern add-folder "C:\path\to\your\notes" --yes
@@ -122,7 +122,7 @@ If the command doesn't find your config file, open Claude Desktop, go to Setting
 
 The file must hold exactly one JSON object. Double backslashes are required in paths.
 
-## MCP server
+## MCP server.
 
 The MCP server lets Claude search and list the documents Lectern has indexed. It is read-only: Claude can find and describe your material, but it cannot add, change, or delete anything.
 
